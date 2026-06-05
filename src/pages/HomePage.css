@@ -1,0 +1,118 @@
+/* ── Hero ── */
+.hero {
+  background: linear-gradient(135deg, #1A0A0A 0%, #3D1515 50%, #1A0A0A 100%);
+  padding: 80px 32px 72px;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 25% 50%, rgba(201,162,39,0.07) 0%, transparent 55%),
+    radial-gradient(circle at 75% 50%, rgba(139,26,26,0.18) 0%, transparent 55%);
+  pointer-events: none;
+}
+
+.hero-badge {
+  display: inline-block;
+  background: rgba(201,162,39,0.12);
+  border: 1px solid rgba(201,162,39,0.35);
+  color: var(--gold-light);
+  padding: 6px 18px;
+  border-radius: 100px;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 24px;
+  position: relative;
+}
+
+.hero-h1 {
+  font-family: 'Playfair Display', serif;
+  font-size: clamp(28px, 5vw, 60px);
+  font-weight: 900;
+  color: white;
+  line-height: 1.15;
+  margin-bottom: 16px;
+  position: relative;
+}
+.hero-highlight { color: var(--gold); }
+
+.hero-sub {
+  color: rgba(255,255,255,0.55);
+  font-size: 16px;
+  margin-bottom: 36px;
+  position: relative;
+}
+
+.hero-btns {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-bottom: 52px;
+  position: relative;
+}
+
+.hero-stats {
+  display: flex;
+  justify-content: center;
+  gap: 48px;
+  flex-wrap: wrap;
+  position: relative;
+}
+.hero-stat { text-align: center; }
+.hero-stat-num {
+  font-family: 'Playfair Display', serif;
+  font-size: 36px;
+  color: var(--gold);
+  font-weight: 900;
+  line-height: 1;
+}
+.hero-stat-label {
+  color: rgba(255,255,255,0.45);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-top: 4px;
+}
+
+/* ── Events section ── */
+.home-events-section {
+  background: var(--dark);
+  padding: 64px 32px;
+}
+
+/* ── CTA ── */
+.home-cta {
+  text-align: center;
+}
+.cta-inner {
+  background: linear-gradient(135deg, rgba(139,26,26,0.06), rgba(201,162,39,0.04));
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  padding: 56px 32px;
+}
+.cta-icon  { font-size: 48px; margin-bottom: 16px; }
+.cta-title {
+  font-family: 'Playfair Display', serif;
+  font-size: 28px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+.cta-desc {
+  color: var(--gray);
+  max-width: 520px;
+  margin: 0 auto 28px;
+  line-height: 1.7;
+  font-size: 15px;
+}
+
+@media (max-width: 768px) {
+  .hero { padding: 56px 16px 48px; }
+  .hero-stats { gap: 24px; }
+  .home-events-section { padding: 40px 16px; }
+}
