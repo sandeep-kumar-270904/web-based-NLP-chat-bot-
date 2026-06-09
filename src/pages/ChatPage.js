@@ -1,16 +1,15 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import FAQ_DATA, { matchFAQ } from '../data/faqs';
 import { addLog } from '../hooks/useChatLog';
-import { askAI, geminiTranslate, geminiDetectLang } from '../hooks/useAIProvider';
+import { askAI, geminiDetectLang } from '../hooks/useAIProvider';
 import './ChatPage.css';
 
-// Provider display config
 const PROVIDER_INFO = {
-  gemini:  { label: 'Gemini',   color: '#1a73e8', icon: '✦' },
-  claude:  { label: 'Claude',   color: '#C9A227', icon: '◆' },
-  chatgpt: { label: 'ChatGPT',  color: '#10a37f', icon: '⬡' },
-  faq:     { label: 'FAQ DB',   color: '#8B1A1A', icon: '📋' },
-  error:   { label: 'Offline',  color: '#ef4444', icon: '⚠' },
+  gemini:  { label: 'Gemini',  color: '#1a73e8', icon: '✦' },
+  claude:  { label: 'Claude',  color: '#C9A227', icon: '◆' },
+  chatgpt: { label: 'ChatGPT', color: '#10a37f', icon: '⬡' },
+  faq:     { label: 'FAQ DB',  color: '#8B1A1A', icon: '📋' },
+  error:   { label: 'Offline', color: '#ef4444', icon: '⚠' },
 };
 
 const LANG_LABELS = {
@@ -25,13 +24,20 @@ const WELCOME_MSG = {
   provider: 'gemini',
 };
 
+// Generate one session ID per page load — groups messages in DB logs
+function makeSessionId() {
+  return `sess_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export default function ChatPage() {
-  const [messages, setMessages]         = useState([WELCOME_MSG]);
-  const [input, setInput]               = useState('');
-  const [isLoading, setIsLoading]       = useState(false);
-  const [detectedLang, setDetectedLang] = useState('en');
+  const [messages, setMessages]             = useState([WELCOME_MSG]);
+  const [input, setInput]                   = useState('');
+  const [isLoading, setIsLoading]           = useState(false);
+  const [detectedLang, setDetectedLang]     = useState('en');
   const [activeProvider, setActiveProvider] = useState('gemini');
   const messagesEndRef = useRef(null);
+  // Stable session ID for this browser tab — created once
+  const sessionId = useMemo(() => makeSessionId(), []);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -43,41 +49,46 @@ export default function ChatPage() {
     setInput('');
     setIsLoading(true);
 
-    // 1. Detect language (Gemini-powered for Latin scripts, Unicode heuristic for others)
-    const lang = await geminiDetectLang(userText);
-    setDetectedLang(lang);
+    // Fast local lang detection first (non-blocking)
+    const localLang = await geminiDetectLang(userText);
+    setDetectedLang(localLang);
 
     const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setMessages(prev => [...prev, { role: 'user', content: userText, ts }]);
 
-    let reply, provider;
+    let reply, provider, lang;
 
-    // 2. Try FAQ first — instant, no API cost
+    // 1. Try FAQ first — instant, no API cost, no backend needed
     const faqAnswer = matchFAQ(userText);
     if (faqAnswer) {
-      await new Promise(r => setTimeout(r, 350));
-      // Translate FAQ answer if user is not writing in English
-      reply    = lang !== 'en' ? await geminiTranslate(faqAnswer, lang) : faqAnswer;
+      await new Promise(r => setTimeout(r, 350)); // natural feel
+      reply    = faqAnswer;
       provider = 'faq';
+      lang     = localLang;
     } else {
-      // 3. Smart AI fallback chain: Gemini → Claude → ChatGPT
+      // 2. Call backend → Gemini → Claude → ChatGPT chain
+      // Backend also handles translation and returns actual detected language
       const history = messages
         .filter(m => m.content !== WELCOME_MSG.content)
         .slice(-12)
         .map(m => ({ role: m.role === 'user' ? 'user' : 'assistant', content: m.content }));
       history.push({ role: 'user', content: userText });
 
-      const result = await askAI(history);
+      const result = await askAI(history, sessionId);
       reply    = result.reply;
       provider = result.provider;
+      // Backend returns the actual detected language — use it if available
+      lang     = result.language || localLang;
+      setDetectedLang(lang);
     }
 
     setActiveProvider(provider);
     const replyTs = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    addLog(userText, reply, lang, provider);
+    // Only add to local log for FAQ hits (backend logs AI replies itself)
+    if (provider === 'faq') addLog(userText, reply, lang, provider);
     setMessages(prev => [...prev, { role: 'bot', content: reply, ts: replyTs, provider }]);
     setIsLoading(false);
-  }, [messages, isLoading]);
+  }, [messages, isLoading, sessionId]);
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(input); }
@@ -95,7 +106,6 @@ export default function ChatPage() {
             {faq.question}
           </button>
         ))}
-
         <div className="sidebar-divider" />
         <div className="sidebar-label">AI Providers</div>
         {Object.entries(PROVIDER_INFO).filter(([k]) => k !== 'error').map(([key, val]) => (
@@ -106,9 +116,8 @@ export default function ChatPage() {
         ))}
       </aside>
 
-      {/* Main chat */}
+      {/* Main */}
       <div className="chat-main">
-        {/* Header */}
         <div className="chat-header">
           <div className="chat-avatar">🎓</div>
           <div className="chat-header-info">
@@ -123,7 +132,6 @@ export default function ChatPage() {
           </div>
         </div>
 
-        {/* Messages */}
         <div className="chat-messages">
           {messages.map((msg, i) => {
             const pInfo = PROVIDER_INFO[msg.provider] || PROVIDER_INFO.gemini;
@@ -151,19 +159,14 @@ export default function ChatPage() {
             <div className="msg msg--bot">
               <div className="msg-avatar msg-avatar--bot">🎓</div>
               <div className="msg-body">
-                <div className="msg-bubble msg-bubble--typing">
-                  <span /><span /><span />
-                </div>
-                <div className="msg-meta">
-                  <span className="msg-time">Thinking…</span>
-                </div>
+                <div className="msg-bubble msg-bubble--typing"><span /><span /><span /></div>
+                <div className="msg-meta"><span className="msg-time">Thinking…</span></div>
               </div>
             </div>
           )}
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Input */}
         <div className="chat-input-area">
           <div className="lang-hint">
             🌐 {LANG_LABELS[detectedLang] || 'English detected'} — Type in any language, auto-translated by Gemini
@@ -181,9 +184,7 @@ export default function ChatPage() {
               className="send-btn"
               onClick={() => sendMessage(input)}
               disabled={isLoading || !input.trim()}
-            >
-              ➤
-            </button>
+            >➤</button>
           </div>
         </div>
       </div>

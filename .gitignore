@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+build/
+
+# Python
+backend/venv/
+backend/__pycache__/
+backend/*.pyc
+backend/instance/
+backend/uploads/
+
+# Env files (NEVER commit these)
+.env
+backend/.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
