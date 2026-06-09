@@ -1,15 +1,22 @@
 import { useState, useCallback } from 'react';
 
-// Module-level store so logs persist across page navigation
+// Module-level store — persists across page navigation within same session
 const logStore = [];
 let idCounter = 1;
 
-export function addLog(userMessage, botReply, language = 'en') {
+/**
+ * @param {string} userMessage
+ * @param {string} botReply
+ * @param {string} language   - BCP-47 code
+ * @param {string} provider   - 'gemini' | 'claude' | 'chatgpt' | 'faq' | 'error'
+ */
+export function addLog(userMessage, botReply, language = 'en', provider = 'gemini') {
   logStore.push({
     id: idCounter++,
     user_message: userMessage,
     bot_reply: botReply,
     language,
+    provider,
     timestamp: new Date().toLocaleString(),
   });
 }
@@ -18,10 +25,6 @@ export function getLogs() {
   return [...logStore];
 }
 
-/**
- * Hook that provides a reactive view of the log store.
- * Call refresh() to re-render with latest logs.
- */
 export function useChatLog() {
   const [, setTick] = useState(0);
   const refresh = useCallback(() => setTick(t => t + 1), []);

@@ -1,100 +1,98 @@
-# ANITS Campus AI Assistant
+# 🎓 ANITS Campus AI Assistant
 
-Multilingual AI chatbot + college website for Anil Neerukonda Institute of Technology and Sciences (ANITS), Visakhapatnam.
-
-## Tech Stack
-
-- **Frontend:** React 18, React Router v6
-- **AI:** Claude API (claude-sonnet-4) via Anthropic
-- **Styling:** Plain CSS with CSS variables (no Tailwind / UI library needed)
-- **Language detection:** Unicode-range script detection (Telugu, Hindi, Arabic, Tamil, etc.)
+Multilingual AI-powered campus assistant for **Anil Neerukonda Institute of Technology and Sciences (ANITS)**, Visakhapatnam.
 
 ---
 
-## Project Structure
+## ⚡ Quick Start
+
+### Mac / Linux
+```bash
+chmod +x start.sh && ./start.sh
+```
+
+### Windows
+Double-click `start.bat`
+
+Opens at **http://localhost:3000**  |  Admin: **http://localhost:3000/admin**
+
+---
+
+## 🗂 Project Structure
 
 ```
 anits-app/
-├── public/
-│   └── index.html
+├── backend/
+│   ├── app.py              Flask API — all routes
+│   ├── ai_providers.py     Gemini → Claude → ChatGPT chain + translation
+│   ├── database.py         SQLite schema + helpers
+│   ├── pdf_processor.py    PDF upload + PyMuPDF extraction
+│   ├── auth.py             Token-based admin auth
+│   ├── requirements.txt
+│   └── .env.example        → copy to .env
+│
 ├── src/
-│   ├── App.js                  ← Root component + routing
-│   ├── index.js                ← React entry point
-│   ├── styles/
-│   │   └── global.css          ← CSS variables, shared layout helpers
-│   ├── data/
-│   │   ├── faqs.js             ← FAQ database + matchFAQ()
-│   │   ├── departments.js      ← Department data
-│   │   └── events.js           ← Events data
-│   ├── hooks/
-│   │   ├── useClaudeChat.js    ← Claude API integration
-│   │   ├── useChatLog.js       ← In-memory conversation log store
-│   │   └── useLangDetect.js    ← Language detection utility
-│   ├── components/
-│   │   ├── NavBar.js / .css
-│   │   ├── DepartmentCard.js / .css
-│   │   └── EventCard.js / .css
-│   └── pages/
-│       ├── HomePage.js / .css
-│       ├── DepartmentsPage.js
-│       ├── EventsPage.js
-│       ├── ChatPage.js / .css  ← Main AI chatbot UI
-│       ├── AdminPage.js / .css ← Live log dashboard
-│       └── ContactPage.js / .css
+│   ├── data/               faqs.js, departments.js, events.js
+│   ├── hooks/              useAIProvider, useAuth, useChatLog, usePDFs
+│   ├── components/         NavBar, DepartmentCard, EventCard
+│   └── pages/              Home, Departments, Events, Chat, Admin, Contact
+│
+├── .env.example            → copy to .env (frontend)
+├── start.sh                Mac/Linux launcher
+├── start.bat               Windows launcher
 └── package.json
 ```
 
 ---
 
-## Setup & Run
+## 🔑 Keys Setup
 
-```bash
-# 1. Install dependencies
-npm install
-
-# 2. Start development server
-npm start
+**backend/.env**
+```
+GEMINI_API_KEY=...       # aistudio.google.com/app/apikey
+OPENAI_API_KEY=...       # platform.openai.com/api-keys
+ANTHROPIC_API_KEY=...    # console.anthropic.com
+SECRET_KEY=random-string
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=anits2025
 ```
 
-The app opens at **http://localhost:3000**
-
-> The Claude API key is handled by the Anthropic proxy when running inside Claude.ai artifacts. For standalone deployment, set your own key:
-> Create a `.env` file:
-> ```
-> REACT_APP_ANTHROPIC_API_KEY=sk-ant-...
-> ```
-> Then update `src/hooks/useClaudeChat.js` to read `process.env.REACT_APP_ANTHROPIC_API_KEY`.
+**.env** (frontend root)
+```
+REACT_APP_BACKEND_URL=http://localhost:5000
+```
 
 ---
 
-## What Was Fixed vs Original
+## 🤖 AI Flow
 
-| Problem | Fix |
-|---|---|
-| `chatbot.js` code pasted inside `index.html` | Separated into proper components |
-| Old OpenAI SDK (`ChatCompletion`) | Replaced with Claude API |
-| Wrong `faqs.json` path | Moved to `src/data/faqs.js` (no path issues) |
-| Unstable `googletrans` library | Replaced with Unicode-range script detection |
-| Raw HTML/CSS/JS frontend | Full React + React Router SPA |
-| Admin dashboard was inline HTML string in Python | Dedicated `AdminPage.js` with live log table |
-| No real-time feel | FAQ hits in <500ms, typing indicator, auto-scroll |
-| No component structure | Proper `pages/`, `components/`, `hooks/`, `data/` split |
+```
+FAQ match → instant reply (no API)
+  ↓ miss
+Gemini → Claude → ChatGPT → offline message
+```
+All replies auto-translated to user's language via Gemini.
+PDF documents uploaded in Admin are injected into every AI prompt.
 
 ---
 
-## Pages
+## 📡 API Routes
 
-| Route | Description |
-|---|---|
-| `/` | Home — hero, department preview, events, AI CTA |
-| `/departments` | All 6 departments with HOD and lab info |
-| `/events` | Upcoming workshops, hackathons, fests |
-| `/chat` | **AI chatbot** — FAQ first, Claude fallback, multilingual |
-| `/admin` | Live conversation log + language analytics |
-| `/contact` | Address, phone, email, key faculty contacts |
+| Method | Endpoint | Auth | Description |
+|--------|----------|------|-------------|
+| GET  | /api/health       | —  | Health check |
+| POST | /api/auth/login   | —  | Get token |
+| POST | /api/chat         | —  | AI chat |
+| GET  | /api/logs         | ✅ | Conversation history |
+| GET  | /api/stats        | ✅ | Provider + language analytics |
+| POST | /api/pdf/upload   | ✅ | Upload + extract PDF |
+| GET  | /api/pdf/list     | ✅ | List PDFs |
+| DEL  | /api/pdf/<id>     | ✅ | Delete PDF |
 
 ---
 
-## Languages Supported (auto-detected)
+## 🚀 Deploy
 
-Telugu · Hindi · Arabic · Tamil · Gujarati · Odia · English (default)
+**Frontend** → Vercel/Netlify: `npm run build`, set `REACT_APP_BACKEND_URL`
+
+**Backend** → Render/Railway: `gunicorn app:app`
