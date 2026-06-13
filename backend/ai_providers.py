@@ -1,10 +1,6 @@
 """
-ai_providers.py — Gemini → Claude → ChatGPT fallback chain for ANITS backend.
-
-Also handles:
-  - gemini_translate(text, target_lang)
-  - gemini_detect_lang(text)
-  - build_system_prompt(pdf_context)  — injects PDF docs into context
+ai_providers.py — Gemini → Claude → ChatGPT fallback chain.
+Keys are read lazily inside each function so load_dotenv() always runs first.
 """
 
 import os
@@ -13,15 +9,6 @@ import anthropic
 import openai
 import google.generativeai as genai
 
-# ── Keys from .env ────────────────────────────────────────────────────────────
-GEMINI_KEY    = os.getenv('GEMINI_API_KEY', '')
-OPENAI_KEY    = os.getenv('OPENAI_API_KEY', '')
-ANTHROPIC_KEY = os.getenv('ANTHROPIC_API_KEY', '')
-
-if GEMINI_KEY:
-    genai.configure(api_key=GEMINI_KEY)
-
-# ── System prompt factory ─────────────────────────────────────────────────────
 BASE_SYSTEM = """You are ANITS Assistant, a warm and helpful multilingual campus AI for
 Anil Neerukonda Institute of Technology and Sciences (ANITS), Visakhapatnam, AP, India.
 
@@ -49,36 +36,35 @@ def build_system_prompt(pdf_context: str = '') -> str:
 
 # ── 1. Gemini ─────────────────────────────────────────────────────────────────
 def ask_gemini(messages: list, pdf_context: str = '') -> str:
-    if not GEMINI_KEY:
-        raise RuntimeError('No Gemini key configured')
+    key = os.getenv('GEMINI_API_KEY', '')
+    if not key:
+        raise RuntimeError('GEMINI_API_KEY not set')
+    genai.configure(api_key=key)
 
     model = genai.GenerativeModel(
         model_name='gemini-1.5-flash',
         system_instruction=build_system_prompt(pdf_context),
         generation_config={'max_output_tokens': 1000, 'temperature': 0.7},
     )
-    # Convert to Gemini format
     history = []
     for m in messages[:-1]:
         history.append({
             'role': 'user' if m['role'] == 'user' else 'model',
             'parts': [m['content']],
         })
-
     chat = model.start_chat(history=history)
     resp = chat.send_message(messages[-1]['content'])
-    text = resp.text
-    if not text:
+    if not resp.text:
         raise RuntimeError('Empty Gemini response')
-    return text
+    return resp.text
 
 
 # ── 2. Claude ─────────────────────────────────────────────────────────────────
 def ask_claude(messages: list, pdf_context: str = '') -> str:
-    if not ANTHROPIC_KEY:
-        raise RuntimeError('No Anthropic key configured')
-
-    client = anthropic.Anthropic(api_key=ANTHROPIC_KEY)
+    key = os.getenv('ANTHROPIC_API_KEY', '')
+    if not key:
+        raise RuntimeError('ANTHROPIC_API_KEY not set')
+    client = anthropic.Anthropic(api_key=key)
     resp = client.messages.create(
         model='claude-sonnet-4-20250514',
         max_tokens=1000,
@@ -93,10 +79,10 @@ def ask_claude(messages: list, pdf_context: str = '') -> str:
 
 # ── 3. ChatGPT ────────────────────────────────────────────────────────────────
 def ask_chatgpt(messages: list, pdf_context: str = '') -> str:
-    if not OPENAI_KEY:
-        raise RuntimeError('No OpenAI key configured')
-
-    client = openai.OpenAI(api_key=OPENAI_KEY)
+    key = os.getenv('OPENAI_API_KEY', '')
+    if not key:
+        raise RuntimeError('OPENAI_API_KEY not set')
+    client = openai.OpenAI(api_key=key)
     full_messages = [{'role': 'system', 'content': build_system_prompt(pdf_context)}] + messages
     resp = client.chat.completions.create(
         model='gpt-4o-mini',
@@ -111,22 +97,16 @@ def ask_chatgpt(messages: list, pdf_context: str = '') -> str:
 
 # ── Smart fallback chain ──────────────────────────────────────────────────────
 def ask_ai(messages: list, pdf_context: str = '') -> dict:
-    """
-    Try Gemini → Claude → ChatGPT in order.
-    Returns {'reply': str, 'provider': str}
-    """
     providers = [
         ('gemini',  ask_gemini),
         ('claude',  ask_claude),
         ('chatgpt', ask_chatgpt),
     ]
-    errors = []
     for name, fn in providers:
         try:
             reply = fn(messages, pdf_context)
             return {'reply': reply, 'provider': name}
         except Exception as e:
-            errors.append(f'{name}: {e}')
             print(f'[AI] {name} failed: {e}')
 
     return {
@@ -146,14 +126,13 @@ LANG_NAMES = {
     'ta': 'Tamil',  'gu': 'Gujarati', 'or': 'Odia',
 }
 
-
 def gemini_translate(text: str, target_lang: str) -> str:
-    """Translate text to target_lang using Gemini. Silent fallback to original."""
-    if not GEMINI_KEY or target_lang == 'en' or not text.strip():
+    key = os.getenv('GEMINI_API_KEY', '')
+    if not key or target_lang == 'en' or not text.strip():
         return text
-
     lang_name = LANG_NAMES.get(target_lang, target_lang)
     try:
+        genai.configure(api_key=key)
         model = genai.GenerativeModel('gemini-1.5-flash')
         resp = model.generate_content(
             f'Translate the following text to {lang_name}. '
@@ -161,17 +140,12 @@ def gemini_translate(text: str, target_lang: str) -> str:
         )
         return resp.text or text
     except Exception as e:
-        print(f'[translate] Gemini translation failed: {e}')
+        print(f'[translate] failed: {e}')
         return text
 
 
-# ── Gemini Language Detection ─────────────────────────────────────────────────
+# ── Language Detection ────────────────────────────────────────────────────────
 def detect_lang(text: str) -> str:
-    """
-    Detect language using Unicode heuristics first, then Gemini for Latin scripts.
-    Returns BCP-47 language code.
-    """
-    # Fast Unicode heuristics
     if re.search(r'[\u0C00-\u0C7F]', text): return 'te'
     if re.search(r'[\u0900-\u097F]', text): return 'hi'
     if re.search(r'[\u0600-\u06FF]', text): return 'ar'
@@ -179,14 +153,15 @@ def detect_lang(text: str) -> str:
     if re.search(r'[\u0A80-\u0AFF]', text): return 'gu'
     if re.search(r'[\u0B00-\u0B7F]', text): return 'or'
 
-    # Latin-script: ask Gemini (handles Hinglish, romanised Telugu, etc.)
-    if not GEMINI_KEY:
+    key = os.getenv('GEMINI_API_KEY', '')
+    if not key:
         return 'en'
     try:
+        genai.configure(api_key=key)
         model = genai.GenerativeModel('gemini-1.5-flash')
         resp = model.generate_content(
             f'Detect the language of this text and return ONLY the BCP-47 code '
-            f'(en, te, hi, ar, ta, gu). Nothing else:\n\n{text}',
+            f'(en, te, hi, ar, ta, gu). Nothing else:\n\n{text}'
         )
         code = (resp.text or 'en').strip().lower()[:5]
         return code if code else 'en'

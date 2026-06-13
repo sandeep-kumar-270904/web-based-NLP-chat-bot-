@@ -50,7 +50,7 @@ export default function ChatPage() {
     setIsLoading(true);
 
     // Fast local lang detection first (non-blocking)
-    const localLang = await geminiDetectLang(userText);
+    const localLang = geminiDetectLang(userText);
     setDetectedLang(localLang);
 
     const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
